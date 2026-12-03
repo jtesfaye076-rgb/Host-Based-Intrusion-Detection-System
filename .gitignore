@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Node / Frontend
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Databases & runtime state
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+agent/data/event_bookmarks.json
+agent/data/endpoint_id.txt
+
+# Certificates & private keys (regenerate via scripts/generate_certs.py)
+certs/
+agent/data/certs/
+*.key
+*.pem
+
+# Runtime sandboxes, baselines & monitored test artifacts
+quarantine_sandbox/
+fim_baselines/
+agent/data/quarantine_sandbox/
+agent/data/baseline_backups/
+agent/data/monitored_critical_files/
+
+# Environment, logs & editor/OS files
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

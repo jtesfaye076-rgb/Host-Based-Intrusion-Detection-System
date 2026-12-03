@@ -1,0 +1,173 @@
+syntax = "proto3";
+
+package hids;
+
+option py_generic_services = false;
+
+// HIDS Ingestion & Analysis Service (Port 50052)
+service HIDSIngestionService {
+    // File Integrity Monitoring stream (Created, Modified, Deleted + Unified Diff)
+    rpc StreamFIMEvents(stream FIMEvent) returns (HIDSAck);
+    
+    // Process launch and termination monitoring stream
+    rpc StreamProcessEvents(stream ProcessEvent) returns (HIDSAck);
+    
+    // Outbound network socket connection monitoring stream
+    rpc StreamNetworkEvents(stream NetworkEvent) returns (HIDSAck);
+    
+    // Windows Registry persistence monitoring stream (Run, RunOnce, Winlogon)
+    rpc StreamRegistryEvents(stream RegistryEvent) returns (HIDSAck);
+    
+    // USB hardware insertion & removal monitoring stream (WMI)
+    rpc StreamUSBEvents(stream USBEvent) returns (HIDSAck);
+    
+    // Stream raw file bytes for server-side YARA scanning & MalwareBazaar threat correlation (< 8MB)
+    rpc StreamFileForAnalysis(stream FileChunk) returns (FileScanResult);
+}
+
+// -----------------------------------------
+// File Integrity Monitoring (FIM)
+// -----------------------------------------
+
+enum FIMChangeType {
+    FIM_UNSPECIFIED = 0;
+    FIM_FILE_CREATED = 1;
+    FIM_FILE_MODIFIED = 2;
+    FIM_FILE_DELETED = 3;
+    FIM_ATTRIBUTES_CHANGED = 4;
+}
+
+message FIMEvent {
+    string endpoint_id = 1;
+    int64 timestamp = 2;
+    string file_path = 3;
+    FIMChangeType change_type = 4;
+    string sha256_hash = 5;
+    string previous_sha256_hash = 6;
+    string baseline_sha256_hash = 7;
+    string unified_diff = 8;          // Unified diff showing exact line-by-line changes for text files
+    int64 file_size_bytes = 9;
+    bool is_quarantined = 10;
+    string quarantine_path = 11;
+    bool is_restored_from_baseline = 12;
+}
+
+// -----------------------------------------
+// Process Monitoring
+// -----------------------------------------
+
+enum ProcessEventType {
+    PROC_UNSPECIFIED = 0;
+    PROC_STARTED = 1;
+    PROC_TERMINATED = 2;
+}
+
+message ProcessEvent {
+    string endpoint_id = 1;
+    int64 timestamp = 2;
+    ProcessEventType event_type = 3;
+    int32 pid = 4;
+    int32 ppid = 5;
+    string process_name = 6;
+    string executable_path = 7;
+    string command_line = 8;
+    string username = 9;
+    string sha256_hash = 10;
+    string parent_process_name = 11;
+}
+
+// -----------------------------------------
+// Network Outbound Socket Monitoring
+// -----------------------------------------
+
+message NetworkEvent {
+    string endpoint_id = 1;
+    int64 timestamp = 2;
+    string protocol = 3;             // "TCP", "UDP"
+    string local_address = 4;
+    int32 local_port = 5;
+    string remote_address = 6;
+    int32 remote_port = 7;
+    int32 pid = 8;
+    string process_name = 9;
+    string connection_state = 10;    // "ESTABLISHED", "SYN_SENT", "CLOSE_WAIT"
+}
+
+// -----------------------------------------
+// Windows Registry Persistence Monitoring
+// -----------------------------------------
+
+enum RegistryChangeType {
+    REG_UNSPECIFIED = 0;
+    REG_VALUE_SET = 1;
+    REG_VALUE_DELETED = 2;
+    REG_KEY_CREATED = 3;
+    REG_KEY_DELETED = 4;
+}
+
+message RegistryEvent {
+    string endpoint_id = 1;
+    int64 timestamp = 2;
+    string hive = 3;                 // "HKLM", "HKCU"
+    string key_path = 4;             // e.g. "Software\Microsoft\Windows\CurrentVersion\Run"
+    string value_name = 5;
+    string value_data = 6;
+    RegistryChangeType change_type = 7;
+}
+
+// -----------------------------------------
+// USB Device Insertion/Removal Monitoring
+// -----------------------------------------
+
+enum USBAction {
+    USB_UNSPECIFIED = 0;
+    USB_INSERTED = 1;
+    USB_REMOVED = 2;
+}
+
+message USBEvent {
+    string endpoint_id = 1;
+    int64 timestamp = 2;
+    USBAction action = 3;
+    string device_id = 4;
+    string description = 5;
+    string serial_number = 6;
+    string vendor_id = 7;
+    string product_id = 8;
+}
+
+// -----------------------------------------
+// File Chunk Streaming & YARA Scan
+// -----------------------------------------
+
+message FileChunk {
+    string endpoint_id = 1;
+    string file_path = 2;
+    string sha256_hash = 3;
+    int32 chunk_index = 4;
+    int32 total_chunks = 5;
+    bytes chunk_data = 6;
+    int64 total_size_bytes = 7;
+}
+
+message FileScanResult {
+    string sha256_hash = 1;
+    string file_path = 2;
+    bool is_malicious = 3;
+    string threat_name = 4;
+    repeated string yara_matches = 5;
+    string severity = 6;             // "CLEAN", "SUSPICIOUS", "HIGH", "CRITICAL"
+    int64 scan_timestamp = 7;
+    string plain_english_details = 8;
+}
+
+// -----------------------------------------
+// Acknowledgment
+// -----------------------------------------
+
+message HIDSAck {
+    bool acknowledged = 1;
+    int32 count = 2;
+    int64 server_timestamp = 3;
+    string message = 4;
+}

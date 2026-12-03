@@ -1,0 +1,197 @@
+syntax = "proto3";
+
+package sentinel;
+
+option py_generic_services = false;
+
+// Sentinel EDR Service (Port 50051)
+service SentinelEDRService {
+    // Agent Handshake & Registration
+    rpc RegisterAgent(AgentRegistrationRequest) returns (AgentRegistrationResponse);
+    
+    // Periodic Keepalive Heartbeat (every 10-15s)
+    rpc SendHeartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+    
+    // Continuous streaming of live hardware, network, and behavioral telemetry
+    rpc StreamTelemetry(stream TelemetryData) returns (StreamAck);
+    
+    // Windows Event Logs batch streaming (Security, System, Application)
+    rpc StreamWindowsEvents(stream WindowsEventBatch) returns (StreamAck);
+    
+    // Bidirectional Control Channel for real-time remote commands and telemetry responses
+    rpc OpenControlChannel(stream ControlResponse) returns (stream ControlCommand);
+}
+
+// -----------------------------------------
+// Agent Registration & Lifecycle
+// -----------------------------------------
+
+message AgentRegistrationRequest {
+    string endpoint_id = 1;
+    string hostname = 2;
+    string ip_address = 3;
+    string mac_address = 4;
+    string os_name = 5;
+    string os_version = 6;
+    string os_architecture = 7;
+    string agent_version = 8;
+    int64 total_ram_bytes = 9;
+    int64 total_disk_bytes = 10;
+    int32 cpu_cores = 11;
+}
+
+message AgentRegistrationResponse {
+    bool registered = 1;
+    string message = 2;
+    int64 server_time = 3;
+    int32 heartbeat_interval_sec = 4;
+    int32 telemetry_interval_sec = 5;
+    string assigned_policy_id = 6;
+}
+
+message HeartbeatRequest {
+    string endpoint_id = 1;
+    int64 timestamp = 2;
+    string status = 3;             // e.g. "ONLINE", "DEGRADED"
+    bool firewall_enabled = 4;
+    bool defender_enabled = 5;
+    string active_user = 6;
+    int64 uptime_seconds = 7;
+}
+
+message HeartbeatResponse {
+    bool acknowledged = 1;
+    int64 server_time = 2;
+    bool has_pending_commands = 3;
+}
+
+// -----------------------------------------
+// Telemetry & Behavioral Metrics
+// -----------------------------------------
+
+message TelemetryData {
+    string endpoint_id = 1;
+    int64 timestamp = 2;
+    
+    // Hardware Metrics
+    float cpu_percent = 3;
+    float ram_percent = 4;
+    int64 ram_used_bytes = 5;
+    int64 ram_total_bytes = 6;
+    float disk_percent = 7;
+    int64 disk_used_bytes = 8;
+    int64 disk_total_bytes = 9;
+    
+    // Process & Socket Metrics
+    int32 process_count = 10;
+    int32 network_socket_count = 11;
+    
+    // I/O Metrics
+    int64 io_read_bytes_per_sec = 12;
+    int64 io_write_bytes_per_sec = 13;
+    
+    // System Status
+    int64 uptime_seconds = 14;
+    string logged_in_user = 15;
+    bool firewall_enabled = 16;
+    bool defender_enabled = 17;
+    
+    // Behavioral Activity Cadence (for BEHAVIORAL-01 detection)
+    float mouse_cadence_events_per_sec = 18;
+    float keyboard_cadence_events_per_sec = 19;
+    float cadence_ratio = 20;
+}
+
+// -----------------------------------------
+// Windows Event Log Messages
+// -----------------------------------------
+
+enum EventSeverityLevel {
+    LEVEL_UNSPECIFIED = 0;
+    LEVEL_INFORMATION = 1;
+    LEVEL_WARNING = 2;
+    LEVEL_ERROR = 3;
+    LEVEL_CRITICAL = 4;
+}
+
+message WindowsEventRecord {
+    int64 record_id = 1;
+    int32 event_id = 2;
+    string channel = 3;            // "Security", "System", "Application"
+    string provider_name = 4;      // e.g. "Microsoft-Windows-Security-Auditing"
+    string computer_name = 5;
+    int64 time_generated = 6;      // Unix epoch timestamp in milliseconds
+    EventSeverityLevel level = 7;
+    string task_category = 8;
+    string message = 9;
+    
+    // Structured parsed event data fields (e.g. TargetUserName, LogonType, SubjectUserName, Status, ServiceName)
+    map<string, string> event_data = 10;
+    string raw_xml_or_json = 11;
+}
+
+message WindowsEventBatch {
+    string endpoint_id = 1;
+    string channel = 2;
+    repeated WindowsEventRecord events = 3;
+    int64 batch_timestamp = 4;
+}
+
+// -----------------------------------------
+// Bidirectional Control Channel
+// -----------------------------------------
+
+enum CommandType {
+    CMD_UNSPECIFIED = 0;
+    CMD_LIST_PROCESSES = 1;
+    CMD_LIST_SERVICES = 2;
+    CMD_KILL_PROCESS = 3;
+    CMD_STOP_SERVICE = 4;
+    CMD_LOCK_ENDPOINT = 5;
+    CMD_QUARANTINE_FILE = 6;
+    CMD_RESTORE_FILE = 7;
+    CMD_DELETE_FILE = 8;
+    CMD_RESTART_AGENT = 9;
+    CMD_POPUP_MESSAGE = 10;
+    CMD_AUDIBLE_BEEP = 11;
+}
+
+message ControlCommand {
+    string command_id = 1;
+    string endpoint_id = 2;
+    CommandType command_type = 3;
+    
+    // Command specific arguments
+    // Examples:
+    //   KILL_PROCESS: {"pid": "4812"}
+    //   STOP_SERVICE: {"service_name": "Spooler"}
+    //   LOCK_ENDPOINT: {"duration_seconds": "300", "message": "Host locked by SOC Analyst"}
+    //   QUARANTINE_FILE: {"file_path": "C:\\temp\\malware.exe"}
+    //   RESTORE_FILE: {"file_path": "C:\\critical\\config.ini"}
+    //   POPUP_MESSAGE: {"title": "Security Alert", "message": "Unauthorized activity detected"}
+    //   AUDIBLE_BEEP: {"frequency_hz": "1000", "duration_ms": "1500"}
+    map<string, string> parameters = 4;
+    int64 issued_at = 5;
+    int32 timeout_seconds = 6;
+}
+
+message ControlResponse {
+    string command_id = 1;
+    string endpoint_id = 2;
+    bool success = 3;
+    int32 exit_code = 4;
+    string output_payload_json = 5;  // Serialized result (e.g. list of processes, status confirmation)
+    string error_message = 6;
+    int64 executed_at = 7;
+}
+
+// -----------------------------------------
+// Shared Generic Acknowledgment
+// -----------------------------------------
+
+message StreamAck {
+    bool acknowledged = 1;
+    int32 count = 2;
+    int64 server_timestamp = 3;
+    string message = 4;
+}
